@@ -7,6 +7,7 @@
 //
 // SUBWORKFLOW: Consisting of a mix of local and nf-core/modules
 //
+include { paramsSummaryMap } from 'plugin/nf-schema'
 include { GET_INPUT_WF                } from '../subworkflows/local/get_input'
 include { QUALITY_CONTROL_WF         } from '../subworkflows/local/quality_control'
 include { VARIANT_CALLING_WF         } from '../subworkflows/local/variant_calling'
@@ -46,7 +47,7 @@ workflow CHOLERASEQ {
     // `exit`, code, message` command form is a removed DSL1-era construct).
     // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-    def summary_params = NfcoreSchema.paramsSummaryMap(workflow, params)
+    def summary_params = paramsSummaryMap(workflow)
 
     // Validate input parameters
     WorkflowCholera_analysis_nf.initialise(params, log)
@@ -59,8 +60,8 @@ workflow CHOLERASEQ {
     // auto-discovery flags (from Cholera_genomics integration). GET_INPUT_WF
     // enforces the mutual-exclusivity/at-least-one-mode rules itself at runtime;
     // this is just an early, clear fail if literally nothing was given.
-    if (!params.input && !params.reads_dir && !params.ont_reads_dir && !params.pacbio_hifi_reads_dir && !params.pacbio_clr_reads_dir && !params.contigs_dir && !params.sra_list && !params.ont_sra_list && !params.pacbio_sra_list) {
-        error('No input specified. Use --input <samplesheet.csv>, or one or more of --reads_dir/--ont_reads_dir/--pacbio_hifi_reads_dir/--pacbio_clr_reads_dir/--contigs_dir/--sra_list/--ont_sra_list/--pacbio_sra_list.')
+    if (!params.input && !params.reads_dir && !params.ont_reads_dir && !params.pacbio_reads_dir && !params.pacbio_hifi_reads_dir && !params.pacbio_clr_reads_dir && !params.contigs_dir && !params.sra_list && !params.ont_sra_list && !params.pacbio_sra_list) {
+        error('No input specified. Use --input <samplesheet.csv>, or one or more of --reads_dir/--ont_reads_dir/--pacbio_reads_dir/--pacbio_hifi_reads_dir/--pacbio_clr_reads_dir/--contigs_dir/--sra_list/--ont_sra_list/--pacbio_sra_list.')
     }
 
     if (!(params.download_method in ['sratools', 'ftp', 'aspera'])) {
@@ -71,8 +72,8 @@ workflow CHOLERASEQ {
         error("--platform must be one of: illumina, nanopore, pacbio, pacbio_hifi, pacbio_clr (got '${params.platform}')")
     }
 
-    if (!(params.pacbio_mode in ['hifi', 'raw'])) {
-        error("--pacbio_mode must be one of: hifi, raw (got '${params.pacbio_mode}')")
+    if (!(params.pacbio_mode.toString().toLowerCase() in ['auto', 'hifi', 'raw'])) {
+        error("--pacbio_mode must be one of: auto, hifi, raw (got '${params.pacbio_mode}')")
     }
 
     // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -93,13 +94,25 @@ workflow CHOLERASEQ {
     ch_versions = Channel.empty()
     ch_multiqc_files = Channel.empty()
 
+    // Global core alignment: on by default. A user-supplied path or URL wins; otherwise the
+    // curated alignment in params.default_global_core_alignment is used, unless the user turns
+    // it off. Values given on the command line arrive as strings under Nextflow 26, so
+    // 'false'/'no'/'0' are treated as off.
+    def off_values = ['false', 'no', '0', 'null', 'none']
+    def use_global = !(params.use_global_alignment.toString().toLowerCase() in off_values)
+    def global_core_aln = use_global ? (params.global_core_alignment ?: params.default_global_core_alignment) : null
+    if (global_core_aln) {
+        log.info "Using global core alignment: ${global_core_aln}"
+    } else {
+        log.info "Global core alignment disabled: this cohort will be analysed on its own"
+    }
 
-    if (params.global_core_alignment && params.cohort_core_alignment) {
+    if (global_core_aln && params.cohort_core_alignment) {
         //=========================
         // PATCH GLOBAL GENOME ALIGNMENT
         //=========================
 
-        in_cat_cat = Channel.of([[id: 'concatenate_alns'], [file(params.global_core_alignment), file(params.cohort_core_alignment)]])
+        in_cat_cat = Channel.of([[id: 'concatenate_alns'], [file(global_core_aln), file(params.cohort_core_alignment)]])
 
         CAT_CAT(in_cat_cat)
 
@@ -199,11 +212,11 @@ workflow CHOLERASEQ {
 
         if (!params.skip_clustering) {
 
-            if(params.global_core_alignment ) {
+            if (global_core_aln) {
 
                 cohort_core_aln = VARIANT_CALLING_WF.out.concatenated_aln.map{it -> tuple([id:'patch_global_with_cohort_aln'], file(it[1]))}
 
-                ch_global_aln = Channel.of([[id: 'patch_global_with_cohort_aln'], file(params.global_core_alignment)])
+                ch_global_aln = Channel.of([[id: 'patch_global_with_cohort_aln'], file(global_core_aln)])
 
                 ch_cat_alignments = ch_global_aln.join(cohort_core_aln).map { m, f1, f2 -> [m, [f1, f2]] }
 

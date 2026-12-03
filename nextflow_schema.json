@@ -1,10 +1,39 @@
 {
-    "$schema": "http://json-schema.org/draft-07/schema",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://raw.githubusercontent.com/CERI-KRISP/CholeraSeq/master/nextflow_schema.json",
     "title": "CERI-KRISP/CholeraSeq pipeline parameters",
     "description": "A Nextflow pipeline for Cholera outbreak analysis",
     "type": "object",
-    "definitions": {
+    "allOf": [
+        {
+            "$ref": "#/$defs/input_output_options"
+        },
+        {
+            "$ref": "#/$defs/reference_genome_options"
+        },
+        {
+            "$ref": "#/$defs/quality_control_options"
+        },
+        {
+            "$ref": "#/$defs/clustering_options"
+        },
+        {
+            "$ref": "#/$defs/assembly_typing_amr_options"
+        },
+        {
+            "$ref": "#/$defs/long_read_options"
+        },
+        {
+            "$ref": "#/$defs/institutional_config_options"
+        },
+        {
+            "$ref": "#/$defs/max_job_request_options"
+        },
+        {
+            "$ref": "#/$defs/generic_options"
+        }
+    ],
+    "$defs": {
         "input_output_options": {
             "title": "Input/output options",
             "type": "object",
@@ -113,6 +142,12 @@
                     "type": "string",
                     "description": "MultiQC report title. Printed as page header, used for filename if not otherwise specified.",
                     "fa_icon": "fas fa-file-signature"
+                },
+                "pacbio_reads_dir": {
+                    "type": "string",
+                    "format": "directory-path",
+                    "fa_icon": "fas fa-folder-open",
+                    "description": "Directory of PacBio reads whose chemistry is not stated; HiFi or CLR is detected per sample from the reads."
                 }
             }
         },
@@ -307,19 +342,11 @@
                     "fa_icon": "fas fa-cogs",
                     "hidden": true
                 },
-                "validate_params": {
-                    "type": "boolean",
-                    "description": "Boolean whether to validate parameters against the schema at runtime",
-                    "default": true,
-                    "fa_icon": "fas fa-check-square",
-                    "hidden": true
-                },
-                "show_hidden_params": {
-                    "type": "boolean",
-                    "fa_icon": "far fa-eye-slash",
-                    "description": "Show all params when using `--help`",
+                "trace_timestamp": {
+                    "type": "string",
                     "hidden": true,
-                    "help_text": "By default, parameters set as _hidden_ in the schema are not shown on the command line when a user runs with `--help`. Specifying this option will tell the pipeline to show all parameters."
+                    "fa_icon": "fas fa-clock",
+                    "description": "Timestamp added to the trace, report and timeline file names (set automatically)."
                 }
             }
         },
@@ -400,12 +427,23 @@
                 "global_core_alignment": {
                     "type": "string",
                     "format": "file-path",
-                    "description": "Path to an existing global core alignment fasta to merge with. See https://doi.org/10.5281/zenodo.10984554"
+                    "description": "Your own global core alignment to merge with, overriding default_global_core_alignment. Ignored when use_global_alignment is false."
                 },
                 "cohort_core_alignment": {
                     "type": "string",
                     "format": "file-path",
                     "description": "Path to an existing cohort core alignment fasta to merge with global_core_alignment."
+                },
+                "use_global_alignment": {
+                    "type": "boolean",
+                    "default": true,
+                    "fa_icon": "fas fa-globe-africa",
+                    "description": "Merge the cohort with the curated global core alignment (on by default), placing new isolates in a global context. This adds a large download and substantially increases cleaning, clustering, recombination and tree-inference time and memory; set false for a cohort-only analysis."
+                },
+                "default_global_core_alignment": {
+                    "type": "string",
+                    "fa_icon": "fas fa-link",
+                    "description": "URL or path of the curated global core alignment (~17 GB, pinned to a dated release) used when use_global_alignment is true and no global_core_alignment is given. The n100 file in the same Zenodo record is a test subset."
                 }
             }
         },
@@ -466,12 +504,14 @@
             "properties": {
                 "pacbio_mode": {
                     "type": "string",
-                    "default": "hifi",
+                    "default": "auto",
                     "enum": [
+                        "auto",
                         "hifi",
                         "raw"
                     ],
-                    "description": "Flye assembly mode for PacBio samples: 'hifi' (--pacbio-hifi, for high-accuracy CCS reads) or 'raw' (--pacbio-raw, for older/CLR-era data). Not auto-detected - check the accession's actual read type before choosing."
+                    "fa_icon": "fas fa-magic",
+                    "description": "Flye mode for samples whose platform is plain 'pacbio'. 'auto' detects HiFi vs CLR from the reads; 'hifi' and 'raw' force a mode."
                 },
                 "long_read_min_length": {
                     "type": "integer",
@@ -486,37 +526,20 @@
                 "long_read_target_bases": {
                     "type": "integer",
                     "description": "Optional Filtlong --target_bases: cap each long-read sample at this many bases (keeps the best reads). ~400000000 is roughly 100x of a 4 Mb genome. Unset = no cap."
+                },
+                "pacbio_detect_reads": {
+                    "type": "integer",
+                    "default": 20000,
+                    "fa_icon": "fas fa-dna",
+                    "description": "Reads subsampled per sample for PacBio chemistry detection."
+                },
+                "pacbio_detect_threshold": {
+                    "type": "number",
+                    "default": 0.03,
+                    "fa_icon": "fas fa-ruler-horizontal",
+                    "description": "Median read-to-read divergence below which a PacBio sample is called HiFi."
                 }
             }
         }
-    },
-    "allOf": [
-        {
-            "$ref": "#/definitions/input_output_options"
-        },
-        {
-            "$ref": "#/definitions/reference_genome_options"
-        },
-        {
-            "$ref": "#/definitions/quality_control_options"
-        },
-        {
-            "$ref": "#/definitions/clustering_options"
-        },
-        {
-            "$ref": "#/definitions/assembly_typing_amr_options"
-        },
-        {
-            "$ref": "#/definitions/long_read_options"
-        },
-        {
-            "$ref": "#/definitions/institutional_config_options"
-        },
-        {
-            "$ref": "#/definitions/max_job_request_options"
-        },
-        {
-            "$ref": "#/definitions/generic_options"
-        }
-    ]
+    }
 }

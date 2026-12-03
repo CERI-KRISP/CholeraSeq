@@ -66,7 +66,7 @@ Assembly input is accepted as FASTA and bypasses read trimming and de novo assem
 
 ### Long-read QC and assembly
 
-`NanoPlot` reports read-length and quality statistics, `Filtlong` removes short and low-quality reads (optionally capping coverage with `long_read_target_bases`), and `Flye` assembles each sample. Flye's mode depends on the data: `--nano-raw` for Nanopore, `--pacbio-hifi` for PacBio HiFi and `--pacbio-raw` for PacBio CLR. The chemistry is not auto-detected; it comes from the folder option or the sample sheet's `platform` value. A sample whose assembly fails is skipped with a `NOTE`, and the run continues.
+`NanoPlot` reports read-length and quality statistics, `Filtlong` removes short and low-quality reads (optionally capping coverage with `long_read_target_bases`), and `Flye` assembles each sample. For PacBio samples whose chemistry is not stated, it is detected from the reads: a subsample is mapped against itself with `minimap2`, and the median divergence of the overlaps separates HiFi (well under 1%) from CLR (around 8-12%). Flye's mode depends on the data: `--nano-raw` for Nanopore, `--pacbio-hifi` for PacBio HiFi and `--pacbio-raw` for PacBio CLR. The chemistry is not auto-detected; it comes from the folder option or the sample sheet's `platform` value. A sample whose assembly fails is skipped with a `NOTE`, and the run continues.
 
 ### Reference-guided variant calling
 
@@ -118,7 +118,7 @@ When enabled, the pipeline concatenates the provided alignments and then proceed
 
 - `skip_clustering` will skip the clustering/tree workflow entirely.
 - `skip_fastbaps` (default `true`) skips FastBAPS, so Gubbins runs on the whole alignment. With FastBAPS on, Gubbins runs per cluster, and samples in clusters smaller than `min_partition_size` are not in the final tree.
-- On Nextflow 26, set booleans to `false` and numbers in a params file, not on the command line (see [usage.md](usage.md)).
+- Numbers and switches can be set on the command line or in a params file (see [usage.md](usage.md)).
 - The workflow focuses on phylogeny and QC, with typing and AMR screening alongside; it does not cover serotyping or downstream epidemiological annotation.
 
 ## Outputs and results

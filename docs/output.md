@@ -82,6 +82,32 @@ A sample whose assembly fails has no files under `flye/`. It is listed as `FAILE
 
 - `sra/<sample>*.fastq.gz` – reads downloaded for `sra_id` sample sheet rows or accession lists
 
+Samples whose consensus is empty, covers only part of the reference, or has too much missing data are left out of the alignment. Each is named in a warning in the run log.
+
+### Assembly, typing and AMR
+
+- `spades/<sample>.scaffolds.fa.gz` – SPAdes assembly of Illumina reads; samples supplied as assemblies, and long-read samples, skip this step
+- `spades/<sample>.spades.log` – SPAdes run log
+- `mlst/<sample>.tsv` – MLST sequence type call for one sample
+- `mlst/mlst_summary.tsv` – one row per sample: MLST scheme, sequence type (ST) and allele calls
+- `abricate/<sample>.<db>.txt` – gene hits for one sample in one database: `ncbi` and `resfinder` (AMR), `vfdb` (virulence) and `plasmidfinder` (plasmid replicons) by default
+- `abricate/abricate_summary_<db>.tsv` – one row per sample and one column per gene for that database; each cell is the gene's % coverage, and `.` means not found
+- `abricate/abricate_hits_<db>.tsv` – every hit from every sample in that database, with % identity, % coverage and gene product
+
+### Long-read QC and assembly
+
+- `nanoplot/<sample>_NanoPlot-report.html`, `nanoplot/<sample>_NanoStats.txt` and plots – read-length and quality QC for each Nanopore or PacBio sample, on the unfiltered reads
+- `filtlong/<sample>.fastq.gz` – filtered reads used for assembly (these can be large)
+- `filtlong/<sample>.log` – Filtlong log
+- `flye/<sample>.assembly.fasta.gz` – Flye assembly
+- `flye/<sample>.assembly_info.txt` – contig lengths, coverage and circularity
+
+A sample whose assembly fails has no files under `flye/`. It is listed as `FAILED` in the execution trace under `pipeline_info/`.
+
+### Downloaded reads
+
+- `sra/<sample>*.fastq.gz` – reads downloaded for `sra_id` sample sheet rows or accession lists
+
 ### MultiQC report
 
 - `multiqc/multiqc_report.html` – interactive summary report for QC and workflow metrics

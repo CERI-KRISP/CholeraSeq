@@ -56,6 +56,7 @@ No sample sheet is needed when samples are found in folders:
 | --- | --- |
 | `--reads_dir` | Illumina fastq. Paired files (`<id>_R1/_R2.fastq.gz` or `<id>_1/_2.fastq.gz`) are paired up; any other `<id>.fastq.gz` is single-end. Tagged with `--platform` (default `illumina`). |
 | `--ont_reads_dir` | Nanopore reads: each `.fastq.gz`/`.fq.gz` file is one sample. |
+| `--pacbio_reads_dir` | PacBio reads of unstated chemistry: each file is one sample, and HiFi or CLR is detected from the reads. |
 | `--pacbio_hifi_reads_dir` | PacBio HiFi reads: each file is one sample. |
 | `--pacbio_clr_reads_dir` | PacBio CLR reads: each file is one sample. |
 | `--contigs_dir` | Assemblies (`.fasta`/`.fna`/`.fa`, optionally gzipped, e.g. NCBI's `<acc>_genomic.fna.gz`). Every matching file is a sample. |
@@ -95,7 +96,7 @@ The pipeline uses a GenBank reference for mapping and variant extraction, given 
 
 Nanopore and PacBio samples are quality-checked with NanoPlot, filtered with Filtlong, and assembled with Flye. Each assembly then follows the same path as any other assembly: alignment to the reference, typing and AMR screening, clustering and the phylogeny.
 
-- **PacBio chemistry matters.** HiFi and CLR reads use different Flye modes (`--pacbio-hifi` and `--pacbio-raw`). The wrong mode can fail only after hours; for example, CLR data run in HiFi mode produced `No overlaps found!`. The pipeline does not detect the chemistry, so choose the right folder option or sample sheet value, and check the data's provenance when in doubt.
+- **PacBio chemistry is detected from the reads.** HiFi and CLR reads need different Flye modes (`--pacbio-hifi` and `--pacbio-raw`), and the wrong mode can fail only after hours; for example, CLR data run in HiFi mode produced `No overlaps found!`. Samples tagged plain `pacbio` are classified by how much their reads differ where they overlap: HiFi reads differ by well under 1%, CLR reads by around 8-12%, and the threshold sits between them (`pacbio_detect_threshold`, default 0.03). Chemistry given explicitly, through the `pacbio_hifi`/`pacbio_clr` folder options or sample sheet values, is always taken as given, and `--pacbio_mode hifi` or `--pacbio_mode raw` forces a mode for everything else. A sample with too few overlapping reads to judge is assembled as CLR, which tolerates accurate reads.
 - **Capping coverage.** `--long_read_target_bases` keeps only the best reads up to that many bases per sample (Filtlong `--target_bases`). For example, `400000000` is about 100x of a 4 Mb genome, which shortens assembly on high-coverage data considerably.
 - **Failed assemblies.** A sample that fails to assemble (too little data, non-genomic data, or a different organism) is skipped with a `NOTE`, and the run continues. Such samples are listed as `FAILED` in `pipeline_info/execution_trace_*.txt`. They are re-attempted on every `-resume`, because failed tasks are not cached.
 
@@ -108,6 +109,16 @@ Some samples cannot contribute to a core-genome alignment. They are left out bef
 - **More missing data than `--max_missing_percentage`** (default 50%).
 
 If nothing is left after these checks, the run stops with a clear message.
+
+## Global context
+
+By default each run merges the cohort's core alignment with a curated global core alignment of published *V. cholerae* genomes, so new isolates are placed among known lineages before clustering, recombination filtering and phylogenetics.
+
+- To analyse the cohort on its own, use `--use_global_alignment false`, or put `use_global_alignment: false` in a params file.
+- To use your own reference alignment instead, set `global_core_alignment` to its path or URL.
+- The curated alignment holds several thousand public *V. cholerae* genomes and is about 17 GB. It is downloaded at run time, so a run needs network access and disk space; for repeated runs, download it once and point `global_core_alignment` at the local copy. The same Zenodo record also holds a 100-genome subset (`cholera_global_n100_...`) intended for testing, which is useful for a quick check but is not the global alignment. The curated alignment is updated as new genomes are added; the pipeline pins a dated release so results stay reproducible, and `--global_core_alignment` takes a newer file or a local copy.
+
+Adding the global alignment puts every one of its sequences into cleaning, clustering, recombination filtering and tree inference, so those steps take substantially longer and need considerably more memory than a cohort-only run. For a quick run, or on a smaller machine, set `use_global_alignment: false`.
 
 ## Running the pipeline
 
@@ -146,7 +157,16 @@ ref_genbank: ./resources/reference/GCF_003063785.full.gbk
 skip_fastbaps: true
 ```
 
-> **Command-line values on Nextflow 26.** A value typed after a parameter on the command line arrives as text, not as a number or true/false. `--skip_x true` works, but `--skip_x false` does **not** switch a step on, and `--max_cpus 8` fails validation. Values in a params file keep their proper types, so use one for booleans set to `false` and for numbers such as `max_cpus`.
+> **Command line or params file.** The pipeline declares the type of every numeric and boolean parameter, so values given on the command line are converted: `--max_cpus 32`, `--skip_fastbaps false` and `--min_allele_fraction 0.9` all work as written. A params file is still useful for recording a whole configuration.
+
+### Parameter validation
+
+Parameters are validated against `nextflow_schema.json` by the
+[nf-schema](https://nextflow-io.github.io/nf-schema/) plugin, which Nextflow downloads
+automatically on the first run. A mistyped or out-of-range value stops the run with a
+clear message before any work starts, and `--help` lists every parameter with its type
+and default. Sample sheets given with `--input` are checked against
+`assets/schema_input.json` in the same way.
 
 ### Reproducibility
 
@@ -210,7 +230,8 @@ See [parameters.md](parameters.md) for the full parameter reference. Common sett
 - `sra_list`, `ont_sra_list`, `pacbio_sra_list`: accession lists to download
 - `outdir`: output directory
 - `ref_genbank`: reference GenBank file (required)
-- `global_core_alignment`: input global core alignment file
+- `use_global_alignment`: merge with the curated global core alignment (default `true`; use `--use_global_alignment false` for cohort-only)
+- `global_core_alignment`: your own global core alignment file, instead of the curated one
 - `cohort_core_alignment`: input cohort core alignment file
 - `skip_fastbaps`: skip FastBAPS clustering
 - `skip_clustering`: skip the clustering and tree workflow
