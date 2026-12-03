@@ -8,6 +8,43 @@ Entries for 1.2.0 and earlier were reconstructed from the git tags and history; 
 [#30](https://github.com/CERI-KRISP/CholeraSeq/pull/30) and
 [#31](https://github.com/CERI-KRISP/CholeraSeq/pull/31).
 
+## Unreleased
+
+Second batch of work towards 2.0.0, validated end to end on 97 samples across all five input routes merged with the global core alignment.
+
+### Breaking changes
+
+- **The global core alignment is used by default.** The new `use_global_alignment` parameter defaults to `true`, and `default_global_core_alignment` points at the published alignment (`cholera_global_n4196_2025.08.18.fasta`, Zenodo record 16909942), which is downloaded on first use. This changes the results of every run. Pass `--use_global_alignment false` for a cohort-only analysis.
+- **`pacbio_mode` defaults to `auto`** (it was `hifi`): samples tagged plain `pacbio` now have their chemistry detected from the reads instead of being assembled as HiFi. Samples tagged `pacbio_hifi` or `pacbio_clr` are unaffected.
+- `validate_params` and `show_hidden_params` are removed from the schema; the nf-schema plugin now validates parameters.
+
+### `Added`
+
+- **PacBio chemistry detection** (`modules/local/pacbio_chemistry/`): measures read-to-read divergence with `minimap2 -x ava-pb` on a subsample of reads and calls the library HiFi or CLR, so Flye runs in the right mode. Per-sample calls are written to `*.chemistry.txt`. Controlled by `pacbio_mode` (`auto`, `hifi` or `raw`), `pacbio_detect_reads` (default 20000) and `pacbio_detect_threshold` (default 0.03).
+- `pacbio_reads_dir`: a folder of PacBio reads whose chemistry is not stated, detected per sample.
+- Typed parameter declarations in `main.nf`, so booleans and numbers given on the command line are converted to their declared types (see *Fixed*).
+
+### `Changed`
+
+- **Parameter validation migrated to the nf-schema plugin** (2.5.1). `nextflow_schema.json` and `assets/schema_input.json` are rewritten against JSON Schema draft 2020-12 (`$defs`), and the `schema_lint` exclusion is removed from `.nf-core.yml`, so `nf-core pipelines lint` runs again.
+- **Gubbins runs multi-threaded again** (its `process_medium` label). The thread-safety problem reported for 2.0.0-alpha was not reproduced in testing; `fix_gubbins_gff.py` still validates every GFF record before masking.
+- GUBBINS, UTILS_VARCODONS, UTILS_VARCODONS__REPORT and IQTREE are allowed up to one week (168 h), still capped by `max_time`. On an alignment merged with the global core alignment they run well past their previous limits (8 h, 4 h, 4 h and 72 h), and a task killed for running over time is not retried.
+- IQ-TREE is given an explicit `-nt $task.cpus` instead of `-nt AUTO -ntmax $task.cpus`.
+- `SRA_DOWNLOAD` retries up to four times on transient exit statuses.
+
+### `Fixed`
+
+- **Booleans and numbers on the command line** (listed as a breaking change in 2.0.0-alpha): on Nextflow 26, values such as `--skip_fastbaps false` or `--max_cpus 8` arrived as strings and either failed validation or were silently truthy. They are now converted to their declared types.
+- **Gubbins failed on large trees** with `RecursionError: maximum recursion depth exceeded while pickling an object`, after the tree had already been built. The module now raises Python's recursion limit and thread stack size via a `sitecustomize.py` on `PYTHONPATH`; Gubbins itself is not patched.
+- **Gubbins could hang indefinitely on a network filesystem**: pyjar's multiprocessing Manager failed to clean up its temp directory in the task work directory (`OSError: [Errno 16] Device or resource busy: '.nfsXXXXXX'`) and exited while its workers were still running. `TMPDIR` is now set to container-local `/tmp`.
+- **IQ-TREE ignored its CPU allocation** under `-nt AUTO`, sizing its thread pool to every core on the host. On large alignments on many-core hosts this made a stage that takes under a minute run for days.
+- **PacBio chemistry detection failed with exit 141**: `head` closing the pipe killed `zcat` with SIGPIPE under `pipefail`. The subsampling step now runs with `pipefail` off.
+- **The cluster size filter failed on large clusters** (`Required array length 2147483639 + 9 is too large`): it read the whole alignment into one string. It now streams the file and stops once the threshold is reached.
+
+### `Removed`
+
+- `lib/NfcoreSchema.groovy`, replaced by the nf-schema plugin.
+
 ## 2.0.0-alpha - 2026-11-02
 
 A major release, published as a pre-release (alpha) while larger-scale validation continues: the pipeline now needs **Nextflow 25.04.8 or newer** (it was 24.04.2), and adds assembly/typing/AMR, long-read and accession inputs.
@@ -49,7 +86,7 @@ A major release, published as a pre-release (alpha) while larger-scale validatio
 
 ### `Fixed`
 
-- **Gubbins output could be corrupted when run multi-threaded.** Gubbins 3.4.1 (unchanged in 3.4.3) hands one recombination GFF file handle to every worker thread and writes each record with several unlocked `fprintf` calls, so with more than one thread records from different branches are spliced together. This crashed `mask_gubbins_aln.py` (`AttributeError: 'NoneType' object has no attribute 'group'`) and could silently mis-mask lines that still parsed. Fixed by running Gubbins single-threaded, with `fix_gubbins_gff.py` as a safety net. This is an upstream Gubbins problem and also affects `master`.
+- **Gubbins output could be corrupted when run multi-threaded.** Gubbins 3.4.1 (unchanged in 3.4.3) hands one recombination GFF file handle to every worker thread and writes each record with several unlocked `fprintf` calls, so with more than one thread records from different branches are spliced together. This crashed `mask_gubbins_aln.py` (`AttributeError: 'NoneType' object has no attribute 'group'`) and could silently mis-mask lines that still parsed. Fixed by running Gubbins single-threaded, with `fix_gubbins_gff.py` as a safety net. This is an upstream Gubbins problem and also affects `master`. *Retracted in Unreleased: testing did not reproduce this, and Gubbins runs multi-threaded again.*
 - **FastBAPS clustering had no effect on Gubbins**: `RUN_GUBBINS` always received the whole alignment and ignored the per-cluster channel. It now runs per cluster; clusters below `min_partition_size` are skipped because RAxML fails on them (`TOO FEW SPECIES`).
 - **The global and cohort alignment merge** referenced `global_core_alignment` and `cohort_core_alignment` without `params.`, so that branch failed whenever both were supplied.
 - **IQ-TREE was killed after 8 hours** on large datasets without being retried.
