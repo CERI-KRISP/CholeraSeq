@@ -43,8 +43,6 @@ params {
     monochrome_logs: Boolean
     help: Boolean
     version: Boolean
-    validate_params: Boolean
-    show_hidden_params: Boolean
 
     // whole numbers
     max_cpus: Integer
