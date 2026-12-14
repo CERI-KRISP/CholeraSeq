@@ -23,8 +23,7 @@ process PYTHON_SEQ_CLEANER {
     script:
     def args = task.ext.args ?: ''
     prefix = task.ext.prefix ?: "${meta.id}"
-
-    def local_min_valid_percentage = (100 - (params.max_missing_percentage as double))
+    def local_min_valid_percentage = (100 - params.max_missing_percentage)
 
     """
     seq_cleaner.py -f ${local_min_valid_percentage} $input_fasta ${prefix}.cleaned.fasta
